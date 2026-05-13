@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AR Digital Menu</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://unpkg.com/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <!-- Use UMD build so it works from file:// (no CORS module issues) -->
+    <script src="https://unpkg.com/@google/model-viewer@3.4.0/dist/model-viewer-umd.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .glass { background: rgba(255, 255, 255, 0.8); backdrop-filter: blur(10px); }
+        [x-cloak] { display: none !important; }
+        model-viewer {
+            width: 100%;
+            height: 100%;
+            background: linear-gradient(145deg, #f0f0f0 0%, #e8e8e8 100%);
+            --poster-color: transparent;
+        }
+        model-viewer::part(default-progress-bar) {
+            display: none;
+        }
+        #ar-button {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background-color: white;
+            padding: 0.65rem 1.25rem;
+            border-radius: 9999px;
+            border: 2px solid #111;
+            font-weight: 700;
+            font-size: 0.85rem;
+            position: absolute;
+            bottom: 1rem;
+            right: 1rem;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.15);
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        #ar-button:hover {
+            transform: scale(1.05);
+            box-shadow: 0 12px 30px rgba(0,0,0,0.2);
+        }
+        .badge-3d {
+            position: absolute;
+            top: 1rem;
+            left: 1rem;
+            background: rgba(0,0,0,0.65);
+            backdrop-filter: blur(6px);
+            color: white;
+            font-size: 0.7rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            padding: 0.3rem 0.65rem;
+            border-radius: 9999px;
+            pointer-events: none;
+            display: flex;
+            align-items: center;
+            gap: 0.35rem;
+            z-index: 10;
+        }
+        .https-notice {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: #fff7ed;
+            border: 1px solid #fed7aa;
+            color: #9a3412;
+            font-size: 0.78rem;
+            padding: 0.6rem 1rem;
+            border-radius: 0.75rem;
+            margin: 0.75rem 1rem 0;
+        }
+        .ar-launch-btn {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
+            color: white;
+            font-weight: 700;
+            font-size: 1rem;
+            padding: 1rem;
+            border-radius: 1rem;
+            border: none;
+            cursor: pointer;
+            box-shadow: 0 8px 24px rgba(99,102,241,0.35);
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+            position: relative;
+            overflow: hidden;
+        }
+        .ar-launch-btn:hover {
+            transform: scale(1.03);
+            box-shadow: 0 12px 32px rgba(99,102,241,0.45);
+        }
+        .ar-launch-btn:active { transform: scale(0.97); }
+        .ar-launch-btn .pulse-ring {
+            position: absolute;
+            inset: 0;
+            border-radius: 1rem;
+            border: 2px solid rgba(255,255,255,0.4);
+            animation: pulse-ring 2s ease-out infinite;
+        }
+        @keyframes pulse-ring {
+            0% { transform: scale(1); opacity: 1; }
+            100% { transform: scale(1.08); opacity: 0; }
+        }
+        .ar-modal-overlay {
+            position: fixed; inset: 0; z-index: 70;
+            background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
+            display: flex; align-items: center; justify-content: center;
+            padding: 1.5rem;
+        }
+        .ar-modal {
+            background: white; border-radius: 1.5rem;
+            padding: 2rem; max-width: 22rem; width: 100%;
+            text-align: center; box-shadow: 0 24px 48px rgba(0,0,0,0.2);
+        }
+        .model-spinner {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.75rem;
+            z-index: 5;
+            pointer-events: none;
+        }
+        .model-spinner .spin {
+            width: 36px; height: 36px;
+            border: 3px solid #e5e7eb;
+            border-top-color: #111;
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body class="bg-gray-50 text-gray-900" x-data="menuApp()" x-cloak>
+
+    <!-- Splash/QR Screen -->
+    <div x-show="view === 'splash'" class="fixed inset-0 z-50 flex flex-col items-center justify-center bg-white p-6 text-center">
+        <div class="mb-8 w-64 h-64 bg-gray-100 rounded-3xl flex items-center justify-center border-4 border-dashed border-gray-300">
+            <div class="text-gray-400 flex flex-col items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="mb-2"><rect width="5" height="5" x="3" y="3" rx="1"/><rect width="5" height="5" x="16" y="3" rx="1"/><rect width="5" height="5" x="3" y="16" rx="1"/><path d="M21 16h-3a2 2 0 0 0-2 2v3"/><path d="M21 21v.01"/><path d="M12 7v3a2 2 0 0 1-2 2H7"/><path d="M3 12h.01"/><path d="M12 3h.01"/><path d="M12 16v.01"/><path d="M16 12h1"/><path d="M21 12v.01"/><path d="M12 21v-1"/></svg>
+                <p class="text-sm font-medium">Scan QR to Access Menu</p>
+            </div>
+        </div>
+        <h1 class="text-3xl font-bold mb-2">Welcome to Gourmet AR</h1>
+        <p class="text-gray-500 mb-8 max-w-xs">Experience our menu in 3D right on your table.</p>
+        <button @click="view = 'menu'" class="bg-black text-white px-8 py-4 rounded-full font-semibold shadow-lg hover:scale-105 transition-transform">
+            Enter Restaurant
+        </button>
+    </div>
+
+    <!-- Main Menu View -->
+    <div x-show="view === 'menu'" class="min-h-screen pb-20">
+        <header class="sticky top-0 z-40 glass border-b border-gray-200 px-6 py-4 flex justify-between items-center">
+            <h2 class="text-xl font-bold">Gourmet Menu</h2>
+            <button class="p-2 rounded-full bg-gray-100">
+                <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            </button>
+        </header>
+
+        <div class="p-6">
+            <!-- Categories -->
+            <div class="flex space-x-4 overflow-x-auto pb-6 no-scrollbar">
+                <template x-for="cat in categories" :key="cat">
+                    <button 
+                        @click="selectedCategory = cat"
+                        :class="selectedCategory === cat ? 'bg-black text-white' : 'bg-white text-gray-600 border border-gray-200'"
+                        class="whitespace-nowrap px-6 py-2 rounded-full text-sm font-medium transition-colors"
+                        x-text="cat">
+                    </button>
+                </template>
+            </div>
+
+            <!-- Dishes Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                <template x-for="dish in filteredDishes" :key="dish.id">
+                    <div @click="openDetail(dish)" class="bg-white rounded-3xl overflow-hidden shadow-sm border border-gray-100 hover:shadow-md transition-shadow cursor-pointer group">
+                        <div class="relative h-48 bg-gray-100 overflow-hidden">
+                            <img :src="dish.image" :alt="dish.name" class="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500">
+                            <div class="absolute top-4 right-4 bg-white/90 backdrop-blur px-3 py-1 rounded-full text-sm font-bold shadow-sm">
+                                $<span x-text="dish.price"></span>
+                            </div>
+                        </div>
+                        <div class="p-5">
+                            <h3 class="text-lg font-bold mb-1" x-text="dish.name"></h3>
+                            <p class="text-gray-500 text-sm line-clamp-2" x-text="dish.description"></p>
+                        </div>
+                    </div>
+                </template>
+            </div>
+        </div>
+    </div>
+
+    <!-- Detail View Overlay -->
+    <div x-show="view === 'detail'" 
+         x-transition:enter="transition ease-out duration-300"
+         x-transition:enter-start="translate-y-full"
+         x-transition:enter-end="translate-y-0"
+         x-transition:leave="transition ease-in duration-300"
+         x-transition:leave-start="translate-y-0"
+         x-transition:leave-end="translate-y-full"
+         class="fixed inset-0 z-50 bg-white overflow-y-auto">
+        
+        <div class="relative min-h-screen">
+            <!-- Back Button -->
+            <button @click="closeDetail()" class="absolute top-6 left-6 z-20 bg-white/80 backdrop-blur p-3 rounded-full shadow-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></svg>
+            </button>
+
+            <!-- 3D Viewer Area -->
+            <div class="relative h-[45vh] md:h-[55vh] bg-gray-100">
+                <template x-if="selectedDish">
+                    <div class="w-full h-full relative">
+                        <!-- Loading spinner (hidden once model loads) -->
+                        <div class="model-spinner" x-show="modelLoading">
+                            <div class="spin"></div>
+                            <span class="text-xs text-gray-500 font-medium">Loading 3D model…</span>
+                        </div>
+
+                        <model-viewer 
+                            x-ref="modelViewer"
+                            :src="selectedDish.modelUrl" 
+                            :poster="selectedDish.image"
+                            ar 
+                            ar-modes="webxr scene-viewer quick-look" 
+                            camera-controls 
+                            auto-rotate
+                            auto-rotate-delay="500"
+                            rotation-per-second="20deg"
+                            shadow-intensity="1.2"
+                            shadow-softness="0.8"
+                            environment-image="neutral"
+                            exposure="1"
+                            ar-scale="auto"
+                            ar-placement="floor"
+                            touch-action="pan-y"
+                            interaction-prompt="auto"
+                            class="w-full h-full"
+                            @load="modelLoading = false">
+                            
+                            <!-- AR button — only shown by model-viewer when AR is supported -->
+                            <button slot="ar-button" id="ar-button">
+                                <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
+                                <span>View on Table</span>
+                            </button>
+                        </model-viewer>
+
+                        <!-- 3D interactive badge -->
+                        <div class="badge-3d">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+                            3D · Drag to rotate
+                        </div>
+
+                        <!-- AR failure toast -->
+                        <div id="ar-failure" class="hidden absolute bottom-16 left-1/2 -translate-x-1/2 whitespace-nowrap bg-red-100 text-red-800 px-4 py-2 rounded-full text-xs font-semibold shadow-md z-50">
+                            AR not available on this device
+                        </div>
+                    </div>
+                </template>
+            </div>
+
+            <!-- Non-HTTPS notice (below viewer, non-blocking) -->
+            <div x-show="selectedDish && !isSecure" class="https-notice mx-4 mt-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+                <span><strong>AR camera</strong> needs HTTPS. 3D view works fine locally.</span>
+            </div>
+
+            <!-- Content -->
+            <div class="p-8 bg-white rounded-t-[3rem] shadow-2xl relative min-h-[60vh]" :class="selectedDish && !isSecure ? '' : '-mt-8'">
+                <div class="flex justify-between items-start mb-4">
+                    <div>
+                        <span class="text-orange-500 font-bold text-sm tracking-wider uppercase" x-text="selectedDish?.category"></span>
+                        <h2 class="text-3xl font-black mt-1" x-text="selectedDish?.name"></h2>
+                    </div>
+                    <div class="text-2xl font-bold">$<span x-text="selectedDish?.price"></span></div>
+                </div>
+
+                <div class="flex items-center space-x-4 mb-6">
+                    <div class="flex items-center text-yellow-500">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>
+                        <span class="ml-1 text-gray-900 font-bold" x-text="selectedDish?.rating"></span>
+                    </div>
+                    <span class="text-gray-400">•</span>
+                    <div class="text-gray-500 text-sm font-medium">Preparation: <span x-text="selectedDish?.time"></span></div>
+                </div>
+
+                <h4 class="font-bold text-lg mb-2">Description</h4>
+                <p class="text-gray-600 leading-relaxed mb-32" x-text="selectedDish?.description"></p>
+
+                <div class="fixed bottom-6 left-6 right-6 flex flex-col gap-3 z-[55]">
+                    <!-- AR Camera Button -->
+                    <button @click="launchAR()" class="ar-launch-btn">
+                        <div class="pulse-ring"></div>
+                        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+                        View on Your Table
+                    </button>
+                    <!-- Add to Order -->
+                    <button @click="addToCart(selectedDish)" class="w-full bg-black text-white py-4 rounded-2xl font-bold text-base shadow-2xl hover:scale-[1.02] transition-transform active:scale-95">
+                        Add to Order — $<span x-text="selectedDish?.price"></span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cart Toast -->
+    <div x-show="cartMessage" 
+         x-transition 
+         class="fixed bottom-24 left-1/2 -translate-x-1/2 bg-green-600 text-white px-6 py-3 rounded-full shadow-2xl z-[60] flex items-center space-x-2">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+        <span x-text="cartMessage"></span>
+    </div>
+
+    <!-- AR Info Modal -->
+    <div x-show="showARModal" x-transition class="ar-modal-overlay" @click.self="showARModal = false">
+        <div class="ar-modal">
+            <div class="w-16 h-16 bg-indigo-100 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#6366f1" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
+            </div>
+            <h3 class="text-xl font-bold mb-2">AR Camera Viewing</h3>
+            <p class="text-gray-600 text-sm mb-4 leading-relaxed" x-text="arModalMessage"></p>
+            <div class="flex flex-col gap-2">
+                <button @click="showARModal = false" class="bg-black text-white py-3 rounded-xl font-semibold">Got it</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        function menuApp() {
+            return {
+                view: 'splash',
+                selectedCategory: 'All',
+                selectedDish: null,
+                cartMessage: '',
+                modelLoading: false,
+                showARModal: false,
+                arModalMessage: '',
+                isSecure: window.location.protocol === 'https:' || window.location.protocol === 'file:' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1',
+                categories: ['All', 'Main Course', 'Appetizers', 'Desserts', 'Drinks'],
+                dishes: [
+                    {
+                        id: 1,
+                        name: 'Signature Beef Burger',
+                        category: 'Main Course',
+                        price: 18.50,
+                        rating: 4.8,
+                        time: '15-20 min',
+                        image: 'https://images.unsplash.com/photo-1568901346375-23c9450c58cd?auto=format&fit=crop&q=80&w=800',
+                        modelUrl: 'https://modelviewer.dev/shared-assets/models/Astronaut.glb',
+                        description: 'A juicy grass-fed beef patty topped with aged cheddar, caramelized onions, fresh lettuce, and our secret house sauce on a toasted brioche bun.'
+                    },
+                    {
+                        id: 2,
+                        name: 'Grilled Salmon',
+                        category: 'Main Course',
+                        price: 24.00,
+                        rating: 4.9,
+                        time: '20-25 min',
+                        image: 'https://images.unsplash.com/photo-1467003909585-2f8a72700288?auto=format&fit=crop&q=80&w=800',
+                        modelUrl: 'https://modelviewer.dev/shared-assets/models/Astronaut.glb',
+                        description: 'Fresh Atlantic salmon grilled to perfection, served with roasted asparagus and a lemon-butter caper sauce.'
+                    },
+                    {
+                        id: 3,
+                        name: 'Truffle Fries',
+                        category: 'Appetizers',
+                        price: 9.00,
+                        rating: 4.7,
+                        time: '10 min',
+                        image: 'https://images.unsplash.com/photo-1573080496219-bb080dd4f877?auto=format&fit=crop&q=80&w=800',
+                        modelUrl: 'https://modelviewer.dev/shared-assets/models/Astronaut.glb',
+                        description: 'Hand-cut potato fries tossed in truffle oil, parmesan cheese, and fresh parsley. Served with garlic aioli.'
+                    },
+                    {
+                        id: 4,
+                        name: 'Chocolate Lava Cake',
+                        category: 'Desserts',
+                        price: 12.00,
+                        rating: 5.0,
+                        time: '12 min',
+                        image: 'https://images.unsplash.com/photo-1563805042-7684c019e1cb?auto=format&fit=crop&q=80&w=800',
+                        modelUrl: 'https://modelviewer.dev/shared-assets/models/Astronaut.glb',
+                        description: 'Warm chocolate cake with a molten center, served with vanilla bean gelato and fresh berries.'
+                    }
+                ],
+                get filteredDishes() {
+                    if (this.selectedCategory === 'All') return this.dishes;
+                    return this.dishes.filter(d => d.category === this.selectedCategory);
+                },
+                openDetail(dish) {
+                    this.selectedDish = dish;
+                    this.modelLoading = true;
+                    this.view = 'detail';
+                    this.$nextTick(() => {
+                        const mv = this.$refs.modelViewer;
+                        if (mv) {
+                            mv.addEventListener('ar-status', (e) => {
+                                if (e.detail.status === 'failed') {
+                                    const el = document.getElementById('ar-failure');
+                                    if (el) {
+                                        el.classList.remove('hidden');
+                                        setTimeout(() => el.classList.add('hidden'), 4000);
+                                    }
+                                }
+                            }, { once: true });
+                        }
+                    });
+                },
+                closeDetail() {
+                    this.view = 'menu';
+                    this.selectedDish = null;
+                    this.modelLoading = false;
+                },
+                launchAR() {
+                    const mv = this.$refs.modelViewer;
+                    if (!mv) return;
+
+                    // Check if page is served over HTTPS (required for camera)
+                    if (window.location.protocol !== 'https:') {
+                        this.arModalMessage = 'AR camera requires HTTPS. To test on your phone:\n\n1. Deploy this page to Netlify (free): go to app.netlify.com/drop and drag your project folder.\n2. Open the Netlify URL on your phone.\n3. Tap "View on Your Table" to launch AR!';
+                        this.showARModal = true;
+                        return;
+                    }
+
+                    // Try to activate AR via model-viewer
+                    if (mv.canActivateAR) {
+                        mv.activateAR();
+                    } else {
+                        this.arModalMessage = 'AR is not supported on this device/browser. Try opening this page on an Android phone with Chrome, or an iPhone with Safari.';
+                        this.showARModal = true;
+                    }
+                },
+                addToCart(dish) {
+                    if (!dish) return;
+                    this.cartMessage = `${dish.name} added to order!`;
+                    setTimeout(() => this.cartMessage = '', 3000);
+                }
+            }
+        }
+    </script>
+</body>
+</html>
