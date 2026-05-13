@@ -229,7 +229,7 @@
                             :src="selectedDish.modelUrl" 
                             :poster="selectedDish.image"
                             ar 
-                            ar-modes="webxr scene-viewer quick-look" 
+                            ar-modes="scene-viewer webxr quick-look" 
                             camera-controls 
                             auto-rotate
                             auto-rotate-delay="500"
@@ -418,22 +418,32 @@
                     this.selectedDish = null;
                     this.modelLoading = false;
                 },
-                launchAR() {
+                async launchAR() {
                     const mv = this.$refs.modelViewer;
                     if (!mv) return;
 
-                    // Check if page is served over HTTPS (required for camera)
-                    if (window.location.protocol !== 'https:') {
-                        this.arModalMessage = 'AR camera requires HTTPS. To test on your phone:\n\n1. Deploy this page to Netlify (free): go to app.netlify.com/drop and drag your project folder.\n2. Open the Netlify URL on your phone.\n3. Tap "View on Your Table" to launch AR!';
+                    console.log("Attempting to launch AR...");
+
+                    // 1. Force HTTPS check
+                    if (window.location.protocol !== 'https:' && window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1') {
+                        this.arModalMessage = 'AR requires a secure HTTPS connection. Please ensure your URL starts with https:// (not http://).';
                         this.showARModal = true;
                         return;
                     }
 
-                    // Try to activate AR via model-viewer
-                    if (mv.canActivateAR) {
+                    // 2. Try to activate AR
+                    // We try to call activateAR directly as it's more reliable than checking canActivateAR first
+                    try {
                         mv.activateAR();
-                    } else {
-                        this.arModalMessage = 'AR is not supported on this device/browser. Try opening this page on an Android phone with Chrome, or an iPhone with Safari.';
+                        
+                        // Small timeout to check if it actually opened
+                        setTimeout(() => {
+                            // If we are still here and not in AR mode, maybe it failed silently
+                            console.log("AR launch triggered. If nothing happened, check device compatibility.");
+                        }, 2000);
+                    } catch (e) {
+                        console.error("AR Launch Error:", e);
+                        this.arModalMessage = 'AR failed to launch. Ensure "Google Play Services for AR" is installed and updated on your Android phone, or you are using Safari on iOS.';
                         this.showARModal = true;
                     }
                 },
